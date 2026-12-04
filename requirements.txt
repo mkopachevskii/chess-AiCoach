@@ -1,4 +1,7 @@
-fastapi>=0.115.0
-uvicorn[standard]>=0.30.0
-python-chess>=1.11.0
-google-genai>=1.0.0
+fastapi==0.165.1
+uvicorn==0.55.0
+pydantic==2.14.4
+chess==1.11.2
+python-chess==1.999
+google-genai==3.7.0
+python-dotenv==1.2.4

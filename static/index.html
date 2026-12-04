@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chess AI Trainer</title>
+  <style>
+    :root {
+      --bg: #161512;
+      --panel: #262421;
+      --panel-light: #302e2c;
+      --text: #e8e6e3;
+      --muted: #9b9894;
+      --accent: #629924;
+      --accent-hover: #73b32b;
+      --bot-btn: #3b6ea5;
+      --bot-btn-hover: #4982bf;
+      --light-sq: #f0d9b5;
+      --dark-sq: #b58863;
+      --last-move: rgba(155, 199, 0, 0.41);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 28px auto 350px;
+      gap: 16px;
+      max-width: 1040px;
+      width: 100%;
+      align-items: stretch;
+    }
+
+    .eval-wrapper {
+      background: var(--panel);
+      border-radius: 8px;
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+
+    .eval-bar {
+      width: 100%;
+      flex: 1;
+      background: #1d1c19;
+      border-radius: 5px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .eval-white {
+      width: 100%;
+      height: 50%;
+      background: #f2f0ec;
+      transition: height 0.35s ease;
+    }
+
+    .eval-label {
+      font-size: 10px;
+      font-weight: 700;
+      margin-top: 6px;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .board-wrapper {
+      background: var(--panel);
+      padding: 16px;
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(8, 68px);
+      grid-template-rows: repeat(8, 68px);
+      border-radius: 6px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .square {
+      width: 68px;
+      height: 68px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 46px;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.12s;
+    }
+
+    .square.light { background: var(--light-sq); }
+    .square.dark { background: var(--dark-sq); }
+    .square.selected { background: #6b9e47 !important; }
+    .square.last-from, .square.last-to { box-shadow: inset 0 0 0 100px var(--last-move); }
+
+    .square.hint::after {
+      content: "";
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(20, 85, 30, 0.45);
+      position: absolute;
+    }
+
+    .square.hint.has-piece::after {
+      width: 58px;
+      height: 58px;
+      background: transparent;
+      border: 5px solid rgba(20, 85, 30, 0.55);
+    }
+
+    .piece-w { color: #ffffff; text-shadow: 0 2px 3px rgba(0,0,0,0.65), 0 0 2px #000; }
+    .piece-b { color: #1b1a18; text-shadow: 0 1px 1px rgba(255,255,255,0.25); }
+
+    .coord-rank, .coord-file {
+      position: absolute;
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.75;
+    }
+    .coord-rank { top: 3px; left: 5px; }
+    .coord-file { bottom: 2px; right: 5px; }
+    .light .coord-rank, .light .coord-file { color: var(--dark-sq); }
+    .dark .coord-rank, .dark .coord-file { color: var(--light-sq); }
+
+    .sidebar {
+      background: var(--panel);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+
+    .header h1 { font-size: 20px; font-weight: 700; }
+    .status-badge {
+      margin-top: 8px;
+      padding: 10px 12px;
+      background: var(--panel-light);
+      border-radius: 8px;
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .check-alert { color: #ff6b6b; font-weight: 700; }
+
+    .bot-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    select {
+      background: var(--panel-light);
+      color: var(--text);
+      border: 1px solid #44413e;
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button {
+      background: var(--panel-light);
+      color: var(--text);
+      border: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover:not(:disabled) { background: #3d3b38; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.primary { background: var(--accent); color: #fff; }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.bot { background: var(--bot-btn); color: #fff; }
+    button.bot:hover:not(:disabled) { background: var(--bot-btn-hover); }
+
+    .history-box {
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 12px;
+      height: 180px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 14px;
+    }
+
+    .move-row {
+      display: grid;
+      grid-template-columns: 40px 1fr 1fr;
+      padding: 4px 6px;
+      border-radius: 4px;
+    }
+    .move-row:nth-child(even) { background: rgba(255,255,255,0.03); }
+    .move-num { color: var(--muted); }
+
+    .coach-box {
+      background: var(--panel-light);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--muted);
+      margin-top: auto;
+    }
+    .coach-box strong { color: var(--text); display: block; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="eval-wrapper" title="Оценка позиции (Stockfish)">
+      <div class="eval-bar">
+        <div id="eval-white" class="eval-white"></div>
+      </div>
+      <div id="eval-label" class="eval-label">0.0</div>
+    </div>
+
+    <div class="board-wrapper">
+      <div id="board" class="board"></div>
+    </div>
+
+    <div class="sidebar">
+      <div class="header">
+        <h1>♟ Chess AI Trainer</h1>
+        <div class="status-badge">
+          <span id="turn-text">Ход: Белые</span>
+          <span id="check-text" class="check-alert"></span>
+        </div>
+      </div>
+
+      <div class="bot-row">
+        <select id="skill-select" title="Уровень силы Stockfish">
+          <option value="1">Бот: Новичок (Skill 1)</option>
+          <option value="5" selected>Бот: Любитель (Skill 5)</option>
+          <option value="12">Бот: Клубный (Skill 12)</option>
+          <option value="20">Бот: Максимум (Skill 20)</option>
+        </select>
+        <button id="bot-btn" class="bot">🤖 Ход бота</button>
+      </div>
+
+      <div class="controls">
+        <button id="undo-btn">↩ Отменить</button>
+        <button id="reset-btn" class="primary">Новая партия</button>
+      </div>
+
+      <div>
+        <div style="font-size: 13px; color: var(--muted); margin-bottom: 6px;">История ходов</div>
+        <div id="history" class="history-box"></div>
+      </div>
+
+      <div class="coach-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <strong style="margin: 0;">📊 Анализ Stockfish & ИИ-тренер</strong>
+          <button id="coach-btn" style="padding: 5px 10px; font-size: 12px;">🧠 Объяснить</button>
+        </div>
+        <span id="coach-text">Сделай ход или нажми «Ход бота» — движок оценит позицию и подскажет лучший вариант.</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('coach-btn').onclick = async () => {
+      if (isBusy) return;
+      const coachBtn = document.getElementById('coach-btn');
+      const coachEl = document.getElementById('coach-text');
+      coachBtn.disabled = true;
+      coachEl.textContent = 'Gemini анализирует позицию...';
+      try {
+        const res = await fetch('/api/game/coach-explain', { method: 'POST' });
+        if (res.ok) {
+          const data = await res.json();
+          coachEl.textContent = data.explanation;
+        } else {
+          coachEl.textContent = 'Не удалось получить объяснение от тренера.';
+        }
+      } catch (e) {
+        console.error(e);
+        coachEl.textContent = 'Ошибка при обращении к тренеру.';
+      } finally {
+        coachBtn.disabled = false;
+      }
+    };
+
+    const PIECES = {
+      'P': '♙', 'N': '♘', 'B': '♗', 'R': '♖', 'Q': '♕', 'K': '♔',
+      'p': '♟', 'n': '♞', 'b': '♝', 'r': '♜', 'q': '♛', 'k': '♚'
+    };
+
+    const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    let gameState = null;
+    let selectedSquare = null;
+    let lastMove = null;
+    let isBusy = false;
+
+    function parseFenBoard(fen) {
+      const rows = fen.split(' ')[0].split('/');
+      const map = {};
+      rows.forEach((row, rIdx) => {
+        const rank = 8 - rIdx;
+        let fileIdx = 0;
+        for (const ch of row) {
+          if (/\d/.test(ch)) {
+            fileIdx += parseInt(ch, 10);
+          } else {
+            map[FILES[fileIdx] + rank] = ch;
+            fileIdx++;
+          }
+        }
+      });
+      return map;
+    }
+
+    function renderBoard() {
+      if (!gameState) return;
+      const boardEl = document.getElementById('board');
+      boardEl.innerHTML = '';
+      const pieces = parseFenBoard(gameState.fen);
+
+      const hints = new Set();
+      if (selectedSquare) {
+        gameState.legal_moves.forEach(m => {
+          if (m.startsWith(selectedSquare)) hints.add(m.slice(2, 4));
+        });
+      }
+
+      for (let r = 8; r >= 1; r--) {
+        for (let f = 0; f < 8; f++) {
+          const sq = FILES[f] + r;
+          const isLight = (r + f) % 2 === 1;
+          const div = document.createElement('div');
+          div.className = `square ${isLight ? 'light' : 'dark'}`;
+
+          if (selectedSquare === sq) div.classList.add('selected');
+          if (lastMove && lastMove.from === sq) div.classList.add('last-from');
+          if (lastMove && lastMove.to === sq) div.classList.add('last-to');
+          if (hints.has(sq)) div.classList.add('hint');
+
+          if (f === 0) {
+            const rankLabel = document.createElement('span');
+            rankLabel.className = 'coord-rank';
+            rankLabel.textContent = r;
+            div.appendChild(rankLabel);
+          }
+          if (r === 1) {
+            const fileLabel = document.createElement('span');
+            fileLabel.className = 'coord-file';
+            fileLabel.textContent = FILES[f];
+            div.appendChild(fileLabel);
+          }
+
+          const piece = pieces[sq];
+          if (piece) {
+            div.classList.add('has-piece');
+            const span = document.createElement('span');
+            span.className = piece === piece.toUpperCase() ? 'piece-w' : 'piece-b';
+            span.textContent = PIECES[piece];
+            div.appendChild(span);
+          }
+
+          div.onclick = () => handleSquareClick(sq, piece);
+          boardEl.appendChild(div);
+        }
+      }
+    }
+
+    function renderSidebar() {
+      const turnEl = document.getElementById('turn-text');
+      const checkEl = document.getElementById('check-text');
+
+      if (gameState.is_game_over) {
+        turnEl.textContent = gameState.status === 'checkmate'
+          ? `Мат! Победили ${gameState.turn === 'w' ? 'Чёрные' : 'Белые'}`
+          : `Ничья (${gameState.status})`;
+      } else {
+        turnEl.textContent = `Ход: ${gameState.turn_name}`;
+      }
+
+      checkEl.textContent = gameState.is_check && !gameState.is_game_over ? 'ШАХ!' : '';
+
+      const historyEl = document.getElementById('history');
+      historyEl.innerHTML = '';
+      for (let i = 0; i < gameState.history.length; i += 2) {
+        const row = document.createElement('div');
+        row.className = 'move-row';
+        row.innerHTML = `
+          <span class="move-num">${i / 2 + 1}.</span>
+          <span>${gameState.history[i] || ''}</span>
+          <span>${gameState.history[i + 1] || ''}</span>
+        `;
+        historyEl.appendChild(row);
+      }
+      historyEl.scrollTop = historyEl.scrollHeight;
+
+      document.getElementById('bot-btn').disabled = isBusy || gameState.is_game_over;
+    }
+
+    function renderEvaluation(ev) {
+      const barEl = document.getElementById('eval-white');
+      const labelEl = document.getElementById('eval-label');
+      const coachEl = document.getElementById('coach-text');
+
+      if (!ev) return;
+
+      let whitePercent = 50;
+      let labelText = '0.0';
+      let evalDesc = 'Равная позиция';
+
+      if (ev.mate_in !== null && ev.mate_in !== undefined) {
+        whitePercent = ev.mate_in > 0 ? 98 : 2;
+        labelText = `M${Math.abs(ev.mate_in)}`;
+        evalDesc = ev.mate_in > 0
+          ? `Неизбежный мат белым за ${ev.mate_in} ход(а)`
+          : `Неизбежный мат чёрным за ${Math.abs(ev.mate_in)} ход(а)`;
+      } else if (ev.score_pawns !== null && ev.score_pawns !== undefined) {
+        const p = ev.score_pawns;
+        // Плавная шкала: +5 пешек ~ 88%, -5 пешек ~ 12%
+        whitePercent = Math.max(5, Math.min(95, 50 + 50 * (2 / (1 + Math.exp(-0.45 * p)) - 1)));
+        labelText = (p > 0 ? `+${p.toFixed(1)}` : p.toFixed(1));
+        if (Math.abs(p) < 0.3) evalDesc = 'Примерное равенство';
+        else if (p > 0) evalDesc = `Перевес белых (+${p.toFixed(2)} пешки)`;
+        else evalDesc = `Перевес чёрных (${p.toFixed(2)} пешки)`;
+      }
+
+      barEl.style.height = `${whitePercent}%`;
+      labelEl.textContent = labelText;
+
+      const bestHint = ev.best_move_san ? `Лучший ход: <b>${ev.best_move_san}</b>.` : '';
+      coachEl.innerHTML = `${evalDesc}. ${bestHint}`;
+    }
+
+    async function refreshEvaluation() {
+      try {
+        const res = await fetch('/api/game/evaluate');
+        if (res.ok) {
+          const ev = await res.json();
+          renderEvaluation(ev);
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function handleSquareClick(sq, piece) {
+      if (isBusy || gameState.is_game_over) return;
+
+      if (selectedSquare) {
+        const candidate = selectedSquare + sq;
+        const matchingMoves = gameState.legal_moves.filter(m => m.startsWith(candidate));
+
+        if (matchingMoves.length > 0) {
+          const moveToSend = matchingMoves.find(m => m.endsWith('q')) || matchingMoves[0];
+          await sendMove(moveToSend);
+          selectedSquare = null;
+          return;
+        }
+      }
+
+      const isOwnPiece = piece && (
+        (gameState.turn === 'w' && piece === piece.toUpperCase()) ||
+        (gameState.turn === 'b' && piece === piece.toLowerCase())
+      );
+
+      selectedSquare = isOwnPiece ? sq : null;
+      renderBoard();
+    }
+
+    async function sendMove(uci) {
+      isBusy = true;
+      renderSidebar();
+      try {
+        const res = await fetch('/api/game/move', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ move: uci })
+        });
+        if (res.ok) {
+          gameState = await res.json();
+          lastMove = { from: uci.slice(0, 2), to: uci.slice(2, 4) };
+          renderBoard();
+          renderSidebar();
+          await refreshEvaluation();
+        }
+      } finally {
+        isBusy = false;
+        renderSidebar();
+      }
+    }
+
+    document.getElementById('bot-btn').onclick = async () => {
+      if (isBusy || gameState.is_game_over) return;
+      isBusy = true;
+      selectedSquare = null;
+      renderBoard();
+      renderSidebar();
+      try {
+        const skill = parseInt(document.getElementById('skill-select').value, 10);
+        const res = await fetch('/api/game/bot-move', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ skill_level: skill, movetime_sec: 0.25 })
+        });
+        if (res.ok) {
+          const prevLen = gameState.history.length;
+          gameState = await res.json();
+          // Последний ход в UCI легко узнать из legal_moves до хода или по изменению позиции:
+          // для подсветки последней клетки обновим доску и оценку
+          lastMove = null;
+          renderBoard();
+          renderSidebar();
+          await refreshEvaluation();
+        }
+      } finally {
+        isBusy = false;
+        renderSidebar();
+      }
+    };
+
+    document.getElementById('undo-btn').onclick = async () => {
+      if (isBusy) return;
+      const res = await fetch('/api/game/undo', { method: 'POST' });
+      if (res.ok) {
+        gameState = await res.json();
+        selectedSquare = null;
+        lastMove = null;
+        renderBoard();
+        renderSidebar();
+        await refreshEvaluation();
+      }
+    };
+
+    document.getElementById('reset-btn').onclick = async () => {
+      if (isBusy) return;
+      const res = await fetch('/api/game/reset', { method: 'POST' });
+      if (res.ok) {
+        gameState = await res.json();
+        selectedSquare = null;
+        lastMove = null;
+        renderBoard();
+        renderSidebar();
+        await refreshEvaluation();
+      }
+    };
+
+    async function loadState() {
+      const res = await fetch('/api/game');
+      gameState = await res.json();
+      renderBoard();
+      renderSidebar();
+      await refreshEvaluation();
+    }
+
+    loadState();
+  </script>
+</body>
+</html>

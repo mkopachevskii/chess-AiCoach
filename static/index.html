@@ -23,11 +23,18 @@
       <div class="header">
         <div class="header-top">
           <h1>♟ Chess AI Trainer</h1>
-          <button id="flip-btn" type="button" title="Перевернуть доску">⇅ Доска</button>
+          <div class="header-actions">
+            <button id="sound-btn" type="button" title="Включить или выключить звук" aria-pressed="true">🔊 Звук</button>
+            <button id="flip-btn" type="button" title="Перевернуть доску">⇅ Доска</button>
+          </div>
         </div>
-        <div class="status-badge">
+        <div id="status-badge" class="status-badge">
           <span id="turn-text">Ход: Белые</span>
-          <span id="check-text" class="check-alert"></span>
+          <span id="alert-badge" class="alert-badge hidden"></span>
+        </div>
+        <div id="activity-banner" class="activity-banner hidden" aria-live="polite">
+          <span class="spinner"></span>
+          <span id="activity-text">Бот думает...</span>
         </div>
       </div>
 
@@ -45,7 +52,8 @@
 
       <div class="bot-row">
         <select id="skill-select" title="Уровень силы Stockfish">
-          <option value="1">Бот: Новичок (Skill 1)</option>
+          <option value="0">Бот: Совсем новичок (Skill 0)</option>
+          <option value="1">Бот: Новичок+ (Skill 1)</option>
           <option value="5" selected>Бот: Любитель (Skill 5)</option>
           <option value="12">Бот: Клубный (Skill 12)</option>
           <option value="20">Бот: Максимум (Skill 20)</option>
@@ -66,7 +74,10 @@
       <div class="coach-box">
         <div class="coach-header">
           <strong>📊 Анализ Stockfish & ИИ-тренер</strong>
-          <button id="coach-btn" type="button" class="coach-btn">🧠 Объяснить</button>
+          <div class="coach-actions">
+            <button id="hint-btn" type="button" class="coach-btn" title="Подсветить лучший ход Stockfish">💡 Подсказка</button>
+            <button id="coach-btn" type="button" class="coach-btn">🧠 Объяснить</button>
+          </div>
         </div>
         <span id="coach-text">Сделай ход или нажми «Ход бота» — движок оценит позицию и подскажет лучший вариант.</span>
       </div>

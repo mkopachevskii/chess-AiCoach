@@ -1,10 +1,11 @@
 import asyncio
 from dataclasses import dataclass
-from pathlib import Path
-import chess
-import chess.engine
 import os
 from pathlib import Path
+import random
+import chess
+import chess.engine
+
 
 def resolve_stockfish_path() -> Path:
     env_path = os.getenv("STOCKFISH_PATH", "").strip()
@@ -22,12 +23,62 @@ def resolve_stockfish_path() -> Path:
         return linux_bin
     return win_bin
 
+
 @dataclass(frozen=True)
 class EngineEvaluation:
     score_cp: int | None
     mate_in: int | None
     best_move_uci: str | None
     best_move_san: str | None
+
+
+@dataclass(frozen=True)
+class BotMoveResult:
+    move_uci: str | None
+    was_blunder: bool = False
+    blunder_note: str | None = None
+
+
+def _score_from_bot_perspective(ev: EngineEvaluation, bot_turn: chess.Color) -> float | None:
+    """
+    Возвращает оценку в пешках со стороны бота:
+    положительное значение = хорошо боту, отрицательное = плохо боту.
+    """
+    if ev.mate_in is not None:
+        # mate_in > 0 — мат за белых, < 0 — мат за чёрных
+        white_mate_val = 100.0 if ev.mate_in > 0 else -100.0
+        return white_mate_val if bot_turn == chess.WHITE else -white_mate_val
+
+    if ev.score_cp is not None:
+        pawns = ev.score_cp / 100.0
+        return pawns if bot_turn == chess.WHITE else -pawns
+
+    return None
+
+
+def _pick_feeder_move(
+    board: chess.Board,
+    legal_moves: list[chess.Move],
+    best_move_uci: str | None,
+) -> chess.Move:
+    """
+    Для «совсем новичка»: подбирает не лучший ход и старается поставить фигуру/пешку
+    под бой соперника, чтобы игрок мог заметить и забрать материал.
+    """
+    non_best = [m for m in legal_moves if m.uci() != best_move_uci] or legal_moves
+    hanging_moves: list[chess.Move] = []
+
+    for move in non_best:
+        board.push(move)
+        # После хода board.turn — это уже сторона соперника
+        is_attacked = board.is_attacked_by(board.turn, move.to_square)
+        board.pop()
+        if is_attacked:
+            hanging_moves.append(move)
+
+    if hanging_moves and random.random() < 0.7:
+        return random.choice(hanging_moves)
+    return random.choice(non_best)
 
 
 class StockfishService:
@@ -120,6 +171,87 @@ class StockfishService:
         async with self._lock:
             return await asyncio.to_thread(
                 self._choose_move_sync,
+                fen,
+                skill_level,
+                movetime_sec,
+            )
+
+    def _choose_learning_move_sync(
+        self,
+        fen: str,
+        skill_level: int,
+        movetime_sec: float,
+    ) -> BotMoveResult:
+        if self._engine is None:
+            raise RuntimeError("Движок Stockfish не запущен. Вызови start().")
+
+        board = chess.Board(fen)
+        if board.is_game_over():
+            return BotMoveResult(move_uci=None)
+
+        legal_moves = list(board.legal_moves)
+        if not legal_moves:
+            return BotMoveResult(move_uci=None)
+
+        bot_turn = board.turn
+
+        if skill_level <= 0:
+            blunder_chance = 0.72
+            blunder_threshold = 1.0
+        elif skill_level <= 2:
+            blunder_chance = 0.22
+            blunder_threshold = 1.6
+        else:
+            move_uci = self._choose_move_sync(fen, skill_level, movetime_sec)
+            return BotMoveResult(move_uci=move_uci)
+
+        eval_before = self._evaluate_sync(fen, depth=min(self.depth, 8))
+        score_before = _score_from_bot_perspective(eval_before, bot_turn)
+
+        if len(legal_moves) > 1 and random.random() < blunder_chance:
+            if skill_level <= 0:
+                chosen_move = _pick_feeder_move(board, legal_moves, eval_before.best_move_uci)
+            else:
+                candidates = [m for m in legal_moves if m.uci() != eval_before.best_move_uci] or legal_moves
+                chosen_move = random.choice(candidates)
+            chosen_uci = chosen_move.uci()
+        else:
+            chosen_uci = self._choose_move_sync(fen, skill_level, movetime_sec)
+            if not chosen_uci:
+                return BotMoveResult(move_uci=None)
+            chosen_move = chess.Move.from_uci(chosen_uci)
+
+        board.push(chosen_move)
+        eval_after = self._evaluate_sync(board.fen(), depth=min(self.depth, 8))
+        score_after = _score_from_bot_perspective(eval_after, bot_turn)
+
+        was_blunder = False
+        blunder_note: str | None = None
+
+        if score_before is not None and score_after is not None:
+            drop = score_before - score_after
+            if drop >= blunder_threshold:
+                was_blunder = True
+                if skill_level <= 0:
+                    blunder_note = "Упс, я зевнул и подставился — присмотрись, какую фигуру или пешку можно забрать!"
+                else:
+                    blunder_note = "Упс, я зевнул неточность — посмотри, есть ли выгодный ход!"
+
+        return BotMoveResult(
+            move_uci=chosen_uci,
+            was_blunder=was_blunder,
+            blunder_note=blunder_note,
+        )
+
+    async def choose_learning_move(
+        self,
+        fen: str,
+        skill_level: int = 2,
+        movetime_sec: float = 0.25,
+    ) -> BotMoveResult:
+        async with self._lock:
+            return await asyncio.to_thread(
+                self._choose_learning_move_sync,
                 fen,
                 skill_level,
                 movetime_sec,

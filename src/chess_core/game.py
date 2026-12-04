@@ -25,6 +25,9 @@ class ChessGame:
     def __init__(self, fen: str | None = None) -> None:
         self.board = chess.Board(fen) if fen else chess.Board()
         self.san_history: list[str] = []
+        self.last_move_uci: str | None = (
+            self.board.peek().uci() if self.board.move_stack else None
+        )
 
     @property
     def turn_name(self) -> str:
@@ -72,6 +75,7 @@ class ChessGame:
         uci = move.uci()
         self.board.push(move)
         self.san_history.append(san)
+        self.last_move_uci = uci
         return MoveResult(ok=True, message=f"Сделан ход: {san}", san=san, uci=uci)
 
     def undo_move(self) -> bool:
@@ -80,11 +84,15 @@ class ChessGame:
         self.board.pop()
         if self.san_history:
             self.san_history.pop()
+        self.last_move_uci = (
+            self.board.peek().uci() if self.board.move_stack else None
+        )
         return True
 
     def reset(self) -> None:
         self.board.reset()
         self.san_history.clear()
+        self.last_move_uci = None
 
     def _parse_move(self, move_str: str) -> chess.Move | None:
         try:
